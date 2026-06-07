@@ -158,7 +158,7 @@ run git branch "$CANDIDATE_BRANCH" "$START_HEAD"
 run git worktree add "$CANDIDATE_DIR" "$CANDIDATE_BRANCH"
 
 cleanup_candidate() {
-  if [[ "$KEEP_WORKTREE" -eq 0 && -d "$CANDIDATE_DIR/.git" ]]; then
+  if [[ "$KEEP_WORKTREE" -eq 0 && -e "$CANDIDATE_DIR/.git" ]]; then
     git -C "$HERMES_REPO" worktree remove --force "$CANDIDATE_DIR" >/dev/null 2>&1 || true
   fi
 }
@@ -175,11 +175,11 @@ run "$PYTHON_BIN" -m compileall -q \
   "$CANDIDATE_DIR/tui_gateway"
 
 log "verifying candidate TUI build"
-run npm install --prefix "$CANDIDATE_DIR/ui-tui" --silent --no-fund --no-audit --progress=false
+run npm install --prefix "$CANDIDATE_DIR/ui-tui" --package-lock=false --silent --no-fund --no-audit --progress=false
 run npm run build --prefix "$CANDIDATE_DIR/ui-tui"
 
 log "verifying candidate dashboard build"
-run npm install --prefix "$CANDIDATE_DIR/web" --silent --no-fund --no-audit --progress=false
+run npm install --prefix "$CANDIDATE_DIR/web" --package-lock=false --silent --no-fund --no-audit --progress=false
 run npm run build --prefix "$CANDIDATE_DIR/web"
 
 if [[ "$DRY_RUN" -eq 1 ]]; then
@@ -200,9 +200,9 @@ log "syncing Python dependencies in live venv"
 run "$UV_BIN" sync --locked "${UPDATE_EXTRAS[@]}"
 
 log "building live TUI and dashboard assets"
-run npm install --prefix "$HERMES_REPO/ui-tui" --silent --no-fund --no-audit --progress=false
+run npm install --prefix "$HERMES_REPO/ui-tui" --package-lock=false --silent --no-fund --no-audit --progress=false
 run npm run build --prefix "$HERMES_REPO/ui-tui"
-run npm install --prefix "$HERMES_REPO/web" --silent --no-fund --no-audit --progress=false
+run npm install --prefix "$HERMES_REPO/web" --package-lock=false --silent --no-fund --no-audit --progress=false
 run npm run build --prefix "$HERMES_REPO/web"
 
 if [[ "$RESTART_SERVICES" -eq 1 ]]; then
@@ -216,6 +216,8 @@ else
   log "service restart skipped by --no-restart"
 fi
 
+cleanup_candidate
+trap - EXIT
 run git branch -d "$CANDIDATE_BRANCH"
 log "update complete"
 log "rollback branch, if needed: $BACKUP_BRANCH"

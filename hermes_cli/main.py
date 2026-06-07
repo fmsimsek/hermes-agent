@@ -1501,6 +1501,50 @@ def _find_bundled_tui(hermes_cli_dir: Path | None = None) -> Path | None:
     return bundled if bundled.is_file() else None
 
 
+_NODE_TUI_RUNTIME_FLAGS_CACHE: dict[str, list[str]] = {}
+
+
+def _node_tui_runtime_flags(node: str) -> list[str]:
+    """Return Node flags needed by the bundled TUI runtime.
+
+    The dashboard-embedded TUI attaches to the Python web server through
+    WebSocket. Node 20 exposes that API only behind ``--experimental-websocket``
+    on some distributions, while newer Node versions expose it by default.
+    Detect the local runtime instead of requiring a global Node upgrade.
+    """
+    try:
+        cache_key = str(Path(node).resolve())
+    except OSError:
+        cache_key = node
+
+    cached = _NODE_TUI_RUNTIME_FLAGS_CACHE.get(cache_key)
+    if cached is not None:
+        return list(cached)
+
+    flags = ["--expose-gc"]
+    probe_env = {**os.environ, "NODE_NO_WARNINGS": "1"}
+
+    def _has_websocket(extra: list[str]) -> bool:
+        try:
+            result = subprocess.run(
+                [node, *extra, "-e", "process.exit(typeof WebSocket === 'function' ? 0 : 1)"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                env=probe_env,
+                timeout=3,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError, TimeoutError):
+            return False
+        return result.returncode == 0
+
+    if not _has_websocket([]) and _has_websocket(["--experimental-websocket"]):
+        flags.insert(0, "--experimental-websocket")
+
+    _NODE_TUI_RUNTIME_FLAGS_CACHE[cache_key] = flags
+    return list(flags)
+
+
 def _make_tui_argv(tui_dir: Path, tui_dev: bool) -> tuple[list[str], Path]:
     """TUI: --dev → tsx src; else node dist (HERMES_TUI_DIR prebuilt or esbuild)."""
     _ensure_tui_node()
@@ -1540,13 +1584,13 @@ def _make_tui_argv(tui_dir: Path, tui_dev: bool) -> tuple[list[str], Path]:
             p = Path(ext_dir)
             if (p / "dist" / "entry.js").is_file():
                 node = _node_bin("node")
-                return [node, "--expose-gc", str(p / "dist" / "entry.js")], p
+                return [node, *_node_tui_runtime_flags(node), str(p / "dist" / "entry.js")], p
 
         # 1b. Bundled in wheel (pip install)
         bundled = _find_bundled_tui()
         if bundled is not None:
             node = _node_bin("node")
-            return [node, "--expose-gc", str(bundled)], bundled.parent
+            return [node, *_node_tui_runtime_flags(node), str(bundled)], bundled.parent
 
     # 2. Normal flow: npm install if needed, always esbuild, then node dist/entry.js.
     #    --dev flow: npm install if needed, then tsx src/entry.tsx.
@@ -1652,7 +1696,7 @@ def _make_tui_argv(tui_dir: Path, tui_dev: bool) -> tuple[list[str], Path]:
             sys.exit(1)
 
     node = _node_bin("node")
-    return [node, "--expose-gc", str(tui_dir / "dist" / "entry.js")], tui_dir
+    return [node, *_node_tui_runtime_flags(node), str(tui_dir / "dist" / "entry.js")], tui_dir
 
 
 def _normalize_tui_toolsets(toolsets: object) -> list[str]:

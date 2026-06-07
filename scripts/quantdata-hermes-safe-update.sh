@@ -184,8 +184,16 @@ run npm run build --prefix "$CANDIDATE_DIR/web"
 
 if [[ "$DRY_RUN" -eq 1 ]]; then
   log "dry run passed; live repo was not changed"
-  log "candidate branch: $CANDIDATE_BRANCH"
-  log "backup branch:    $BACKUP_BRANCH"
+  if [[ "$KEEP_WORKTREE" -eq 1 ]]; then
+    log "candidate branch: $CANDIDATE_BRANCH"
+    log "backup branch:    $BACKUP_BRANCH"
+  else
+    cleanup_candidate
+    trap - EXIT
+    run git branch -D "$CANDIDATE_BRANCH"
+    run git branch -D "$BACKUP_BRANCH"
+    log "dry run cleanup complete; pass --keep-worktree to retain candidate branches for inspection"
+  fi
   exit 0
 fi
 

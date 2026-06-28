@@ -3354,13 +3354,14 @@ def _sync_codex_pool_entries(
     * ``device_code`` — the singleton-seeded entry written by the device-code
       OAuth flow when the user logged in via ``hermes setup`` / the model
       picker.  Always synced with the fresh tokens.
-    * ``manual:device_code`` — entries created by ``hermes auth add openai-codex``
+    * ``manual:device_code`` / ``manual:dashboard_device_code`` — entries
+      created by ``hermes auth add openai-codex`` or the dashboard OAuth flow
       that use the same device-code OAuth mechanism.  An interactive re-auth
       proves the user owns the ChatGPT account, so it is safe (and expected)
       to refresh these entries too.  Without this, a user who once ran the
-      ``hermes auth add`` workaround for #33000 would silently leave that
-      manual entry stale on every subsequent re-auth, recreating the issue
-      reported in #33538.
+      ``hermes auth add`` workaround for #33000 or dashboard login would
+      silently leave that manual entry stale on every subsequent re-auth,
+      recreating the issue reported in #33538.
 
     What does NOT get refreshed:
 
@@ -3387,7 +3388,7 @@ def _sync_codex_pool_entries(
     # Sources whose tokens should be rewritten by a fresh Codex device-code
     # OAuth re-auth.  ``manual:api_key`` and unknown sources are intentionally
     # excluded — they represent independent credentials.
-    REFRESHABLE_SOURCES = {"device_code", "manual:device_code"}
+    REFRESHABLE_SOURCES = {"device_code", "manual:device_code", "manual:dashboard_device_code"}
     for entry in entries:
         if not isinstance(entry, dict):
             continue

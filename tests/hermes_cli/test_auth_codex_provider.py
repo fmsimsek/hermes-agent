@@ -346,6 +346,16 @@ def test_save_codex_tokens_syncs_manual_device_code_entries(tmp_path, monkeypatc
                     "last_error_reason": "token_invalidated",
                 },
                 {
+                    "id": "dashboard",
+                    "source": "manual:dashboard_device_code",
+                    "auth_type": "oauth",
+                    "access_token": "stale-dashboard-at",
+                    "refresh_token": "stale-dashboard-rt",
+                    "last_status": "exhausted",
+                    "last_error_code": 401,
+                    "last_error_reason": "token_expired",
+                },
+                {
                     "id": "api-key",
                     "source": "manual:api_key",
                     "auth_type": "api_key",
@@ -375,6 +385,15 @@ def test_save_codex_tokens_syncs_manual_device_code_entries(tmp_path, monkeypatc
     assert manual_dc["last_status"] is None
     assert manual_dc["last_error_code"] is None
     assert manual_dc["last_error_reason"] is None
+
+    # dashboard OAuth entry: ALSO refreshed.
+    dashboard_dc = next(e for e in pool if e["source"] == "manual:dashboard_device_code")
+    assert dashboard_dc["access_token"] == "fresh-at"
+    assert dashboard_dc["refresh_token"] == "fresh-rt"
+    assert dashboard_dc["last_refresh"] == "2026-05-28T00:00:00Z"
+    assert dashboard_dc["last_status"] is None
+    assert dashboard_dc["last_error_code"] is None
+    assert dashboard_dc["last_error_reason"] is None
 
     # manual:api_key entry: untouched — independent credential.
     api_key = next(e for e in pool if e["source"] == "manual:api_key")
